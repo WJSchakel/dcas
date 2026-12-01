@@ -229,6 +229,12 @@ public final class ModelSetup
          */
         ParameterFactoryByType dcasSettings = new ParameterFactoryByType();
 
+        /*
+         * Scenario specific settings go first. ParameterFactoryByType keeps every added value, and per GTU type the value that
+         * was added first is used. Hence scenario values have to be added before the defaults below, or they are ignored.
+         */
+        scenarioDcasSettings.accept(dcasSettings);
+
         dcasSettings.addParameter(ParameterTypes.S0, Assumptions.get().dcas().cf().s0Dcas());
         dcasSettings.addParameter(ParameterTypes.T, Assumptions.get().dcas().cf().TDcas());
         dcasSettings.addParameter(ParameterTypes.A, Assumptions.get().dcas().cf().aDcas());
@@ -243,6 +249,7 @@ public final class ModelSetup
         setDefaultParameter(dcasSettings, Dcas.LC_DCAS);
         setDefaultParameter(dcasSettings, Dcas.SHOULDER_DCAS);
         setDefaultParameter(dcasSettings, Dcas.TOC_ESCALATE);
+        setDefaultParameter(dcasSettings, Dcas.SENSOR_RANGE);
         setDefaultParameter(dcasSettings, DcasFunctionInfrastructure.X_LC);
         setDefaultParameter(dcasSettings, DcasFunctionInfrastructure.X_TOC);
         setDefaultParameter(dcasSettings, DcasFunctionInfrastructure.X_MRM);
