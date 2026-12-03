@@ -1,0 +1,127 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Test bench for the StaticObject scenario: 12 parallel, independent, single-lane roads (R1 to R12) of 2 km, 15 m apart.
+  Each road hosts one test condition: one ego vehicle and one static object. Single lane on purpose, so the ego can only
+  brake (no evasive lane change), which isolates the longitudinal DCAS response.
+-->
+<ots:Ots xmlns:ots="http://www.opentrafficsim.org/ots" xmlns:xi="http://www.w3.org/2001/XInclude" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <ots:Definitions>
+    <xi:include href="src/main/resources/xml/definitions/gtu_types.xml">
+      <xi:fallback>
+        <xi:include href="definitions/gtu_types.xml"/>
+      </xi:fallback>
+    </xi:include>
+    <xi:include href="src/main/resources/xml/definitions/gtu_templates.xml">
+      <xi:fallback>
+        <xi:include href="definitions/gtu_templates.xml"/>
+      </xi:fallback>
+    </xi:include>
+    <xi:include href="src/main/resources/xml/definitions/link_types.xml">
+      <xi:fallback>
+        <xi:include href="definitions/link_types.xml"/>
+      </xi:fallback>
+    </xi:include>
+    <xi:include href="src/main/resources/xml/definitions/stripe_types.xml">
+      <xi:fallback>
+        <xi:include href="definitions/stripe_types.xml"/>
+      </xi:fallback>
+    </xi:include>
+    <xi:include href="src/main/resources/xml/definitions/lane_types.xml">
+      <xi:fallback>
+        <xi:include href="definitions/lane_types.xml"/>
+      </xi:fallback>
+    </xi:include>
+    <xi:include href="src/main/resources/xml/definitions/lane_biases.xml">
+      <xi:fallback>
+        <xi:include href="definitions/lane_biases.xml"/>
+      </xi:fallback>
+    </xi:include>
+    <xi:include href="src/main/resources/xml/definitions/road_layouts.xml">
+      <xi:fallback>
+        <xi:include href="definitions/road_layouts.xml"/>
+      </xi:fallback>
+    </xi:include>
+    <xi:include href="src/main/resources/xml/definitions/detector_types.xml">
+      <xi:fallback>
+        <xi:include href="definitions/detector_types.xml"/>
+      </xi:fallback>
+    </xi:include>
+  </ots:Definitions>
+  <ots:Network>
+    <ots:Node Coordinate="(0,0)" Id="R1A"/>
+    <ots:Node Coordinate="(2000,0)" Id="R1B"/>
+    <ots:Node Coordinate="(0,-15)" Id="R2A"/>
+    <ots:Node Coordinate="(2000,-15)" Id="R2B"/>
+    <ots:Node Coordinate="(0,-30)" Id="R3A"/>
+    <ots:Node Coordinate="(2000,-30)" Id="R3B"/>
+    <ots:Node Coordinate="(0,-45)" Id="R4A"/>
+    <ots:Node Coordinate="(2000,-45)" Id="R4B"/>
+    <ots:Node Coordinate="(0,-60)" Id="R5A"/>
+    <ots:Node Coordinate="(2000,-60)" Id="R5B"/>
+    <ots:Node Coordinate="(0,-75)" Id="R6A"/>
+    <ots:Node Coordinate="(2000,-75)" Id="R6B"/>
+    <ots:Node Coordinate="(0,-90)" Id="R7A"/>
+    <ots:Node Coordinate="(2000,-90)" Id="R7B"/>
+    <ots:Node Coordinate="(0,-105)" Id="R8A"/>
+    <ots:Node Coordinate="(2000,-105)" Id="R8B"/>
+    <ots:Node Coordinate="(0,-120)" Id="R9A"/>
+    <ots:Node Coordinate="(2000,-120)" Id="R9B"/>
+    <ots:Node Coordinate="(0,-135)" Id="R10A"/>
+    <ots:Node Coordinate="(2000,-135)" Id="R10B"/>
+    <ots:Node Coordinate="(0,-150)" Id="R11A"/>
+    <ots:Node Coordinate="(2000,-150)" Id="R11B"/>
+    <ots:Node Coordinate="(0,-165)" Id="R12A"/>
+    <ots:Node Coordinate="(2000,-165)" Id="R12B"/>
+    <ots:Link Id="R1" NodeEnd="R1B" NodeStart="R1A" Type="HIGHWAY">
+      <ots:Straight/>
+      <ots:DefinedLayout>1LANE</ots:DefinedLayout>
+    </ots:Link>
+    <ots:Link Id="R2" NodeEnd="R2B" NodeStart="R2A" Type="HIGHWAY">
+      <ots:Straight/>
+      <ots:DefinedLayout>1LANE</ots:DefinedLayout>
+    </ots:Link>
+    <ots:Link Id="R3" NodeEnd="R3B" NodeStart="R3A" Type="HIGHWAY">
+      <ots:Straight/>
+      <ots:DefinedLayout>1LANE</ots:DefinedLayout>
+    </ots:Link>
+    <ots:Link Id="R4" NodeEnd="R4B" NodeStart="R4A" Type="HIGHWAY">
+      <ots:Straight/>
+      <ots:DefinedLayout>1LANE</ots:DefinedLayout>
+    </ots:Link>
+    <ots:Link Id="R5" NodeEnd="R5B" NodeStart="R5A" Type="HIGHWAY">
+      <ots:Straight/>
+      <ots:DefinedLayout>1LANE</ots:DefinedLayout>
+    </ots:Link>
+    <ots:Link Id="R6" NodeEnd="R6B" NodeStart="R6A" Type="HIGHWAY">
+      <ots:Straight/>
+      <ots:DefinedLayout>1LANE</ots:DefinedLayout>
+    </ots:Link>
+    <ots:Link Id="R7" NodeEnd="R7B" NodeStart="R7A" Type="HIGHWAY">
+      <ots:Straight/>
+      <ots:DefinedLayout>1LANE</ots:DefinedLayout>
+    </ots:Link>
+    <ots:Link Id="R8" NodeEnd="R8B" NodeStart="R8A" Type="HIGHWAY">
+      <ots:Straight/>
+      <ots:DefinedLayout>1LANE</ots:DefinedLayout>
+    </ots:Link>
+    <ots:Link Id="R9" NodeEnd="R9B" NodeStart="R9A" Type="HIGHWAY">
+      <ots:Straight/>
+      <ots:DefinedLayout>1LANE</ots:DefinedLayout>
+    </ots:Link>
+    <ots:Link Id="R10" NodeEnd="R10B" NodeStart="R10A" Type="HIGHWAY">
+      <ots:Straight/>
+      <ots:DefinedLayout>1LANE</ots:DefinedLayout>
+    </ots:Link>
+    <ots:Link Id="R11" NodeEnd="R11B" NodeStart="R11A" Type="HIGHWAY">
+      <ots:Straight/>
+      <ots:DefinedLayout>1LANE</ots:DefinedLayout>
+    </ots:Link>
+    <ots:Link Id="R12" NodeEnd="R12B" NodeStart="R12A" Type="HIGHWAY">
+      <ots:Straight/>
+      <ots:DefinedLayout>1LANE</ots:DefinedLayout>
+    </ots:Link>
+  </ots:Network>
+  <ots:Run>
+    <ots:RunLength>1h</ots:RunLength>
+  </ots:Run>
+</ots:Ots>

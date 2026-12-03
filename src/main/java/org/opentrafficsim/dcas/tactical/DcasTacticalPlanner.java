@@ -61,7 +61,8 @@ import org.opentrafficsim.road.network.Shoulder;
  * @author Wouter Schakel
  * @author Saeed Rahmani
  */
-public class DcasTacticalPlanner extends AbstractIncentivesTacticalPlanner implements WithDesiredSpeed, Synchronizable
+public class DcasTacticalPlanner extends AbstractIncentivesTacticalPlanner
+        implements WithDesiredSpeed, Synchronizable, EmergencyStop
 {
 
     /** Stimulus time for driver to change lane, increase acceleration, or reduce TOC TD. */
@@ -112,6 +113,9 @@ public class DcasTacticalPlanner extends AbstractIncentivesTacticalPlanner imple
     /** Brake request. */
     private Acceleration brakeRequest; // not yet used
 
+    /** Deceleration of an emergency stop ordered by a scenario, {@code null} if none. */
+    private Acceleration emergencyDeceleration;
+
     /**
      * Constructor.
      * @param carFollowingModel car-following model
@@ -151,6 +155,10 @@ public class DcasTacticalPlanner extends AbstractIncentivesTacticalPlanner imple
     public OperationalPlan generateOperationalPlan(final Duration startTime, final DirectedPoint2d locationAtStartTime)
             throws GtuException, NetworkException, ParameterException
     {
+        if (this.emergencyDeceleration != null)
+        {
+            return EmergencyStop.emergencyStopPlan(getGtu(), this.emergencyDeceleration);
+        }
         if (this.nextDcasTime == null)
         {
             this.nextDcasTime = Duration.POSITIVE_INFINITY;
@@ -162,6 +170,13 @@ public class DcasTacticalPlanner extends AbstractIncentivesTacticalPlanner imple
 
         // deal with dead-end situations and lane changes that are not allowed
         simplePlan = LaneChangeNotAllowedUtil.preventLaneChange(context, DeadEndUtil.dealWithDeadEnd(context, simplePlan));
+
+        // bound acceleration to the capabilities of the vehicle (e.g. 8m/s2 deceleration), OTS 1.8.1 does not apply its
+        // vehicle model by itself, which allows human drivers to brake at e.g. 50m/s2 in emergencies
+        if (getGtu().getVehicleModel() != null)
+        {
+            simplePlan.setAcceleration(getGtu().getVehicleModel().boundAcceleration(simplePlan.getAcceleration(), getGtu()));
+        }
 
         // set turn indicator
         context.getIntent(TurnIndicatorStatus.class).ifPresentOrElse((d) -> getGtu().setTurnIndicatorStatus(d.object()),
@@ -430,6 +445,22 @@ public class DcasTacticalPlanner extends AbstractIncentivesTacticalPlanner imple
     public DcasState getState()
     {
         return this.dcas.getState();
+    }
+
+    /**
+     * {@inheritDoc} The driver brakes, which switches DCAS off.
+     */
+    @Override
+    public void startEmergencyStop(final Acceleration deceleration)
+    {
+        this.emergencyDeceleration = deceleration;
+        this.dcas.setEnabled(false);
+    }
+
+    @Override
+    public boolean isEmergencyStopping()
+    {
+        return this.emergencyDeceleration != null;
     }
 
     /**

@@ -62,6 +62,7 @@ import org.opentrafficsim.dcas.tactical.ChannelTaskToc;
 import org.opentrafficsim.dcas.tactical.Dcas;
 import org.opentrafficsim.dcas.tactical.DcasFunctionInfrastructure;
 import org.opentrafficsim.dcas.tactical.DcasTacticalPlanner;
+import org.opentrafficsim.dcas.tactical.EmergencyStopLmrs;
 import org.opentrafficsim.dcas.tactical.IncentiveKeepFix;
 import org.opentrafficsim.dcas.tactical.IncentiveStayOnSlowLanesFix;
 import org.opentrafficsim.dcas.tactical.MatrixPerception;
@@ -78,7 +79,6 @@ import org.opentrafficsim.road.gtu.strategical.LaneBasedStrategicalRoutePlannerF
 import org.opentrafficsim.road.gtu.tactical.following.AbstractIdm;
 import org.opentrafficsim.road.gtu.tactical.lmrs.AbstractIncentivesTacticalPlanner;
 import org.opentrafficsim.road.gtu.tactical.lmrs.AccelerationIncentive;
-import org.opentrafficsim.road.gtu.tactical.lmrs.Lmrs;
 import org.opentrafficsim.road.gtu.tactical.lmrs.LmrsFactory;
 import org.opentrafficsim.road.gtu.tactical.lmrs.LmrsFactory.FullerImplementation;
 import org.opentrafficsim.road.gtu.tactical.lmrs.LmrsFactory.IdmPlusMultiFunction;
@@ -149,14 +149,39 @@ public final class ModelSetup
             final Definitions definitions, final OdMatrix odMatrix, final Consumer<ParameterFactoryByType> scenarioDcasSettings)
             throws ParameterException
     {
+        DetectorType detectorType = definitions.get(DetectorType.class, "VEHICLE").get();
+        LmrsFactory<AbstractIncentivesTacticalPlanner> lmrsFactory =
+                createLmrsFactory(network, definitions, scenarioDcasSettings);
+        StreamInformation streams = network.getSimulator().getModel().getStreamInformation();
+
+        OdOptions odOptions = new OdOptions();
+        applyToOdOptions(xmlParser, definitions, streams, odOptions, lmrsFactory);
+        OdApplier.applyOd(network, odMatrix, odOptions, detectorType);
+
+        return lmrsFactory;
+    }
+
+    /**
+     * Creates the model factory for all GTU types: the LMRS for human drivers and the hybrid human-DCAS tactical planner for
+     * DCAS GTU types. The factory is both the tactical planner factory and the parameter factory (of human parameters). This is
+     * the model that {@link #applyOd} uses. Scenarios can use it directly to place individual GTUs with the same model,
+     * together with {@link #createCharacteristicsGenerator}.
+     * @param network network
+     * @param definitions parsed definitions
+     * @param scenarioDcasSettings logic that sets scenario specific DCAS settings
+     * @return model factory, which is also the parameter factory for custom scenario parameters
+     * @throws ParameterException when a parameter is wrongly set
+     */
+    public static LmrsFactory<AbstractIncentivesTacticalPlanner> createLmrsFactory(final RoadNetwork network,
+            final Definitions definitions, final Consumer<ParameterFactoryByType> scenarioDcasSettings)
+            throws ParameterException
+    {
         ImmutableMap<String, GtuType> gtuTypes = definitions.getAll(GtuType.class);
         GtuType car = gtuTypes.get("CAR");
         GtuType dcas = gtuTypes.get("DCAS");
         GtuType dcas1 = gtuTypes.get("DCAS1");
         GtuType dcas2 = gtuTypes.get("DCAS2");
         GtuType truck = gtuTypes.get("TRUCK");
-
-        DetectorType detectorType = definitions.get(DetectorType.class, "VEHICLE").get();
 
         ParameterFactoryByType dcasSettingsFactory = getDcasSettingsFactory(scenarioDcasSettings);
         TacticalPlannerProvider<AbstractIncentivesTacticalPlanner> dcasTacticalPlannerFactory =
@@ -169,8 +194,9 @@ public final class ModelSetup
         Set<Supplier<VoluntaryIncentive>> setCar = Set.of(() -> IncentiveKeepFix.SINGLETON);
         Boolean socio = true;
         Set<Supplier<AccelerationIncentive>> accelIncentives = Set.of(() -> AccelerationIncentiveMatrix.SINGLETON);
+        // human drivers use the LMRS, extended so that scenarios can order an emergency stop (no effect otherwise)
         LmrsFactory<AbstractIncentivesTacticalPlanner> lmrsFactory = new LmrsFactory<>(List.of(car, dcas1, dcas2, truck),
-                List.of(Lmrs::new, dcasTacticalPlannerFactory, dcasTacticalPlannerFactory, Lmrs::new))
+                List.of(EmergencyStopLmrs::new, dcasTacticalPlannerFactory, dcasTacticalPlannerFactory, EmergencyStopLmrs::new))
         {
 
             @Override
@@ -203,10 +229,6 @@ public final class ModelSetup
         lmrsFactory.addParameter(ChannelFuller.TAU_MIN, Assumptions.get().human().tauMin());
         lmrsFactory.addParameter(ChannelFuller.TAU_MAX, Assumptions.get().human().tauMax());
         lmrsFactory.addParameter(truck, ParameterTypes.A, Acceleration.ofSI(0.8));
-
-        OdOptions odOptions = new OdOptions();
-        applyToOdOptions(xmlParser, definitions, streams, odOptions, lmrsFactory);
-        OdApplier.applyOd(network, odMatrix, odOptions, detectorType);
 
         return lmrsFactory;
     }
@@ -325,6 +347,56 @@ public final class ModelSetup
     private static void applyToOdOptions(final XmlParser parser, final Definitions definitions, final StreamInformation streams,
             final OdOptions odOptions, final LmrsFactory<?> lmrsFactory)
     {
+        XmlTags xmlTags = getXmlTags(parser);
+        odOptions.set(OdOptions.LANE_BIAS, parseLaneBiases(xmlTags.ots(), xmlTags.eval(), definitions));
+        odOptions.set(OdOptions.GTU_TYPE, createCharacteristicsGenerator(xmlTags, definitions, streams, lmrsFactory));
+    }
+
+    /**
+     * Creates the generator of GTU characteristics as the OD uses it: GTU templates from the XML and the model from the given
+     * factory. Scenarios can use this to place individual GTUs with the same model as GTUs generated from an OD.
+     * @param parser parser, should already have parsed its information
+     * @param definitions as returned by the {@link XmlParser#build} method
+     * @param streams random number stream information as parsed and obtained from the model
+     * @param lmrsFactory model factory, e.g. from {@link #createLmrsFactory}
+     * @return generator of GTU characteristics
+     */
+    public static DefaultLaneBasedGtuCharacteristicsGeneratorOd createCharacteristicsGenerator(final XmlParser parser,
+            final Definitions definitions, final StreamInformation streams, final LmrsFactory<?> lmrsFactory)
+    {
+        return createCharacteristicsGenerator(getXmlTags(parser), definitions, streams, lmrsFactory);
+    }
+
+    /**
+     * Creates the generator of GTU characteristics.
+     * @param xmlTags main OTS tag and expression evaluator
+     * @param definitions as returned by the {@link XmlParser#build} method
+     * @param streams random number stream information as parsed and obtained from the model
+     * @param lmrsFactory model factory
+     * @return generator of GTU characteristics
+     */
+    private static DefaultLaneBasedGtuCharacteristicsGeneratorOd createCharacteristicsGenerator(final XmlTags xmlTags,
+            final Definitions definitions, final StreamInformation streams, final LmrsFactory<?> lmrsFactory)
+    {
+        try
+        {
+            // Note: lmrsFactory is both a LaneBasedTacticalPlannerFactory and a ParameterFactory
+            return new Factory(new LaneBasedStrategicalRoutePlannerFactory(lmrsFactory, lmrsFactory))
+                    .setTemplates(parseGtuTemplates(xmlTags.ots(), xmlTags.eval(), definitions, streams)).create();
+        }
+        catch (XmlParserException ex)
+        {
+            throw new OtsRuntimeException(ex);
+        }
+    }
+
+    /**
+     * Obtains the main OTS tag and expression evaluator from a parser, which are not available through the parser itself.
+     * @param parser parser, should already have parsed its information
+     * @return main OTS tag and expression evaluator
+     */
+    private static XmlTags getXmlTags(final XmlParser parser)
+    {
         Ots otsTag;
         Eval eval;
         try
@@ -342,20 +414,16 @@ public final class ModelSetup
             throw new OtsRuntimeException(ex);
         }
         Throw.when(otsTag.getDefinitions() == null, IllegalArgumentException.class, "No definitions in XML.");
+        return new XmlTags(otsTag, eval);
+    }
 
-        odOptions.set(OdOptions.LANE_BIAS, parseLaneBiases(otsTag, eval, definitions));
-        try
-        {
-            // Note: lmrsFactory is both a LaneBasedTacticalPlannerFactory and a ParameterFactory
-            DefaultLaneBasedGtuCharacteristicsGeneratorOd characteristicsGenerator =
-                    new Factory(new LaneBasedStrategicalRoutePlannerFactory(lmrsFactory, lmrsFactory))
-                            .setTemplates(parseGtuTemplates(otsTag, eval, definitions, streams)).create();
-            odOptions.set(OdOptions.GTU_TYPE, characteristicsGenerator);
-        }
-        catch (XmlParserException ex)
-        {
-            throw new OtsRuntimeException(ex);
-        }
+    /**
+     * Main OTS tag and expression evaluator of a parser.
+     * @param ots main OTS tag
+     * @param eval expression evaluator
+     */
+    private record XmlTags(Ots ots, Eval eval)
+    {
     }
 
     /**
@@ -502,6 +570,9 @@ public final class ModelSetup
                         case "TRUCK":
                             colors.put(g, Color.WHITE);
                             return;
+                        case "OBSTACLE":
+                            colors.put(g, Color.BLACK);
+                            return;
                         default:
                             return;
                     }
@@ -530,6 +601,10 @@ public final class ModelSetup
                         if (gtuTypes.containsKey("TRUCK"))
                         {
                             put(gtuTypes.get("TRUCK"), GtuMarker.SQUARE);
+                        }
+                        if (gtuTypes.containsKey("OBSTACLE"))
+                        {
+                            put(gtuTypes.get("OBSTACLE"), GtuMarker.SQUARE);
                         }
                     }
                 };
@@ -580,6 +655,61 @@ public final class ModelSetup
                 }
             }
 
+        };
+    }
+
+    /**
+     * Returns decorator with standard features and DCAS features, with scenario specific colorers before the standard
+     * colorers. The first scenario colorer is the default colorer in the GUI. All other decoration is that of
+     * {@link #getDecorator(ImmutableMap)}.
+     * @param gtuTypes GTU types
+     * @param scenarioColorers scenario specific colorers
+     * @return decorator with standard features, DCAS features and scenario specific colorers
+     */
+    @SafeVarargs
+    public static OtsSimulationPanelDecorator getDecorator(final ImmutableMap<String, GtuType> gtuTypes,
+            final Colorer<? super Gtu>... scenarioColorers)
+    {
+        OtsSimulationPanelDecorator base = getDecorator(gtuTypes);
+        return new OtsSimulationPanelDecorator()
+        {
+            @Override
+            public List<Colorer<? super Gtu>> getGtuColorers()
+            {
+                List<Colorer<? super Gtu>> colorers = new ArrayList<>(List.of(scenarioColorers));
+                colorers.addAll(base.getGtuColorers());
+                return colorers;
+            }
+
+            @Override
+            public Map<GtuType, GtuMarker> getGtuMarkers()
+            {
+                return base.getGtuMarkers();
+            }
+
+            @Override
+            public void setAnimationToggles(final OtsSimulationPanel simulationPanel)
+            {
+                base.setAnimationToggles(simulationPanel);
+            }
+
+            @Override
+            public void animateSimulation(final OtsSimulationPanel simulationPanel, final Network network)
+            {
+                base.animateSimulation(simulationPanel, network);
+            }
+
+            @Override
+            public void setupDemo(final OtsSimulationPanel simulationPanel, final Network network)
+            {
+                base.setupDemo(simulationPanel, network);
+            }
+
+            @Override
+            public void addTabs(final OtsSimulationPanel simulationPanel, final Network network)
+            {
+                base.addTabs(simulationPanel, network);
+            }
         };
     }
 

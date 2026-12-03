@@ -6,4 +6,9 @@
   <ots:GtuType Id="DCAS1" Parent="DCAS"/>
   <ots:GtuType Id="DCAS2" Parent="DCAS"/>
   <ots:GtuType Id="TRUCK" Parent="VEHICLE"/>
+  <!-- Scenario objects (a stopped car, and debris dropped from a vehicle), and scripted vehicles that act out a scenario. -->
+  <ots:GtuType Id="OBSTACLE" Parent="CAR"/>
+  <ots:GtuType Id="DEBRIS" Parent="OBSTACLE"/>
+  <ots:GtuType Id="CUTIN" Parent="CAR"/>
+  <ots:GtuType Id="CUTOUT" Parent="CAR"/>
 </ots:GtuTypes>

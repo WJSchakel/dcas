@@ -1,0 +1,105 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Network for the Weaving scenario: a 3-lane highway (100 km/h) with a weaving section between an on-ramp and an off-ramp.
+  The on-ramp (200 m straight, then a 400 m curve) joins at node B and continues as the auxiliary lane (lane RAMP of link
+  B-C, layout 3LANE+RAMP), which leaves the highway again as the off-ramp (a 400 m curve, then 200 m straight) at node C.
+  Hence traffic from the on-ramp to the highway, and traffic from the highway to the off-ramp, have to change lane within
+  the weaving section B-C. There is 2000 m of highway upstream of the weaving section (A-B), and 1500 m downstream (C-D).
+  Traffic enters at A and RAMP_IN, and leaves at D and RAMP_OUT.
+
+  The weaving section is 600 m. The Weaving scenario sets another length (option weavingLength) by moving nodes C, D,
+  RAMP_OUT_CURVE and RAMP_OUT along x, so keep these nodes downstream of B on the x-axis.
+
+  The ramps attach to the auxiliary lane through their offset at nodes B and C. Lanes of a road layout are stacked from the
+  right up to stripe 1 at offset 0 (the median side). Lane RAMP of 3LANE+RAMP is therefore at -12.25 m, and lane LANE of
+  1LANE at -1.75 m, so the ramp links have an offset of -10.5 m at the weaving section.
+
+  The network ends on straight links. On a curve, vehicles do not drive exactly on the lane center line (OTS 1.8.1 then builds
+  a deviative path), and at the end of a curved lane the sink does not always remove them, after which OTS removes them with
+  an exception. This happened at the end of a curved off-ramp.
+-->
+<ots:Ots xmlns:ots="http://www.opentrafficsim.org/ots" xmlns:xi="http://www.w3.org/2001/XInclude" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <ots:Definitions>
+    <xi:include href="src/main/resources/xml/definitions/gtu_types.xml">
+      <xi:fallback>
+        <xi:include href="definitions/gtu_types.xml"/>
+      </xi:fallback>
+    </xi:include>
+    <xi:include href="src/main/resources/xml/definitions/gtu_templates.xml">
+      <xi:fallback>
+        <xi:include href="definitions/gtu_templates.xml"/>
+      </xi:fallback>
+    </xi:include>
+    <xi:include href="src/main/resources/xml/definitions/link_types.xml">
+      <xi:fallback>
+        <xi:include href="definitions/link_types.xml"/>
+      </xi:fallback>
+    </xi:include>
+    <xi:include href="src/main/resources/xml/definitions/stripe_types.xml">
+      <xi:fallback>
+        <xi:include href="definitions/stripe_types.xml"/>
+      </xi:fallback>
+    </xi:include>
+    <xi:include href="src/main/resources/xml/definitions/lane_types.xml">
+      <xi:fallback>
+        <xi:include href="definitions/lane_types.xml"/>
+      </xi:fallback>
+    </xi:include>
+    <xi:include href="src/main/resources/xml/definitions/lane_biases.xml">
+      <xi:fallback>
+        <xi:include href="definitions/lane_biases.xml"/>
+      </xi:fallback>
+    </xi:include>
+    <xi:include href="src/main/resources/xml/definitions/road_layouts.xml">
+      <xi:fallback>
+        <xi:include href="definitions/road_layouts.xml"/>
+      </xi:fallback>
+    </xi:include>
+    <xi:include href="src/main/resources/xml/definitions/detector_types.xml">
+      <xi:fallback>
+        <xi:include href="definitions/detector_types.xml"/>
+      </xi:fallback>
+    </xi:include>
+  </ots:Definitions>
+  <ots:Network>
+    <ots:Node Coordinate="(0,0)" Id="A"/>
+    <ots:Node Coordinate="(2000,0)" Id="B"/>
+    <ots:Node Coordinate="(2600,0)" Id="C"/>
+    <ots:Node Coordinate="(4100,0)" Id="D"/>
+    <ots:Node Coordinate="(1400,-60)" Id="RAMP_IN"/>
+    <ots:Node Coordinate="(1600,-60)" Id="RAMP_IN_CURVE"/>
+    <ots:Node Coordinate="(3000,-60)" Id="RAMP_OUT_CURVE"/>
+    <ots:Node Coordinate="(3200,-60)" Id="RAMP_OUT"/>
+    <ots:Link Id="A-B" NodeEnd="B" NodeStart="A" Type="HIGHWAY">
+      <ots:Straight/>
+      <ots:DefinedLayout>3LANE</ots:DefinedLayout>
+    </ots:Link>
+    <ots:Link Id="B-C" NodeEnd="C" NodeStart="B" Type="HIGHWAY">
+      <ots:Straight/>
+      <ots:DefinedLayout>3LANE+RAMP</ots:DefinedLayout>
+    </ots:Link>
+    <ots:Link Id="C-D" NodeEnd="D" NodeStart="C" Type="HIGHWAY">
+      <ots:Straight/>
+      <ots:DefinedLayout>3LANE</ots:DefinedLayout>
+    </ots:Link>
+    <ots:Link Id="RAMP_IN-RAMP_IN_CURVE" NodeEnd="RAMP_IN_CURVE" NodeStart="RAMP_IN" Type="HIGHWAY">
+      <ots:Straight/>
+      <ots:DefinedLayout>1LANE</ots:DefinedLayout>
+    </ots:Link>
+    <ots:Link Id="RAMP_IN_CURVE-B" NodeEnd="B" NodeStart="RAMP_IN_CURVE" OffsetEnd="-10.5m" Type="HIGHWAY">
+      <ots:Bezier/>
+      <ots:DefinedLayout>1LANE</ots:DefinedLayout>
+    </ots:Link>
+    <ots:Link Id="C-RAMP_OUT_CURVE" NodeEnd="RAMP_OUT_CURVE" NodeStart="C" OffsetStart="-10.5m" Type="HIGHWAY">
+      <ots:Bezier/>
+      <ots:DefinedLayout>1LANE</ots:DefinedLayout>
+    </ots:Link>
+    <ots:Link Id="RAMP_OUT_CURVE-RAMP_OUT" NodeEnd="RAMP_OUT" NodeStart="RAMP_OUT_CURVE" Type="HIGHWAY">
+      <ots:Straight/>
+      <ots:DefinedLayout>1LANE</ots:DefinedLayout>
+    </ots:Link>
+  </ots:Network>
+  <ots:Run>
+    <ots:RunLength>1h</ots:RunLength>
+  </ots:Run>
+</ots:Ots>

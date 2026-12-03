@@ -22,4 +22,20 @@
       <ots:NormalTrunc Max="110" Min="70" Mu="90" Sigma="2.5"/>
     </ots:MaxSpeedDist>
   </ots:GtuTemplate>
+  <!--
+    Debris dropped from a vehicle (e.g. a pallet or mattress). Keep it at least 2m long: with shorter objects the perception of
+    OTS 1.8.1 fails for vehicles passing the object at speed ("Distance is negative beyond the combined length of perceived
+    object and ego"), and OTS removes those vehicles from the simulation. Other scenario types use the template of their parent.
+  -->
+  <ots:GtuTemplate GtuType="DEBRIS" Id="DEBRIS">
+    <ots:LengthDist LengthUnit="m">
+      <ots:Constant C="2.0"/>
+    </ots:LengthDist>
+    <ots:WidthDist LengthUnit="m">
+      <ots:Constant C="1.2"/>
+    </ots:WidthDist>
+    <ots:MaxSpeedDist SpeedUnit="km/h">
+      <ots:Constant C="100"/>
+    </ots:MaxSpeedDist>
+  </ots:GtuTemplate>
 </ots:GtuTemplates>
