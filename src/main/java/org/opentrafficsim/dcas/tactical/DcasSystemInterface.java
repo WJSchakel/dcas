@@ -34,6 +34,13 @@ public interface DcasSystemInterface
     void setLoweredSystemSpeed(Speed loweredSystemSpeed);
 
     /**
+     * Returns the speed at which the system currently wants to drive if there would be no leader.
+     * @param context tactical context
+     * @return the speed at which the system currently wants to drive if there would be no leader
+     */
+    Speed getSystemSpeed(TacticalContextEgo context);
+
+    /**
      * Returns car-following acceleration for the DCAS system. This method returns decelerations that are not limited to any
      * particular value. Depending on the context, the caller must recognize decelerations beyond relevant thresholds and adapt
      * accordingly. This method can be used by any internal DCAS function to determine the system appropriate car-following
@@ -47,14 +54,17 @@ public interface DcasSystemInterface
     Acceleration getCarFollowingAcceleration(TacticalContextEgo context, RelativeLane lane);
 
     /**
-     * Returns car-following acceleration for an object at given distance and speed, adjusting sensitivities for comfort level.
+     * Returns car-following acceleration for an object at given distance and speed, adjusting sensitivities for comfort level,
+     * and limiting the maximum deceleration strictly. This is useful for situations where colliding is not of concern, such as
+     * dynamic speed limits or no right-hand overtaking.
      * @param context tactical context
      * @param distance distance of object to follow
      * @param leaderSpeed speed of leader
      * @param comfortLevel normalized comfort level (1.0 = most comfortable)
      * @return car-following acceleration for an object at given distance and speed
      */
-    Acceleration getAcceleration(TacticalContextEgo context, Length distance, Speed leaderSpeed, double comfortLevel);
+    Acceleration getComfortableAcceleration(TacticalContextEgo context, Length distance, Speed leaderSpeed,
+            double comfortLevel);
 
     /**
      * Sets an acceleration for DCAS. This method can be called by system functions that determine acceleration. The minimum of

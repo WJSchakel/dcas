@@ -1,5 +1,6 @@
 package org.opentrafficsim.dcas.tactical;
 
+import java.util.List;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
@@ -119,16 +120,18 @@ public class DcasTacticalPlanner extends AbstractIncentivesTacticalPlanner imple
      * @param lanePerception perception
      * @param lmrsData LMRS data with perception, type of synchronization, type of cooperation, and gap-acceptance
      * @param dcasSettings DCAS settings
+     * @param dcasFunctions DCAS functions
      */
     public DcasTacticalPlanner(final CarFollowingModel carFollowingModel, final LaneBasedGtu gtu,
-            final LanePerception lanePerception, final LmrsData lmrsData, final Parameters dcasSettings)
+            final LanePerception lanePerception, final LmrsData lmrsData, final Parameters dcasSettings,
+            final List<Supplier<DcasFunction>> dcasFunctions)
     {
         super(carFollowingModel, gtu, lanePerception);
         this.lmrsData = lmrsData;
         this.toc = new HistoricalValue<TocRequestLevel>(
                 gtu.getSimulator().getReplication().getHistoryManager(gtu.getSimulator()), this, TocRequestLevel.OFF);
-        this.dcas = new Dcas(dcasSettings, (b) -> this.toc.set(b), () -> this.lcRequest, () -> this.throttleRequest,
-                () -> this.brakeRequest);
+        this.dcas = new Dcas(gtu.getSimulator(), dcasSettings, (b) -> this.toc.set(b), () -> this.lcRequest,
+                () -> this.throttleRequest, () -> this.brakeRequest, dcasFunctions);
 
         // add components that cannot be added through LmrsFactory
         lanePerception.addPerceptionCategory(new PerceptionCategoryToc(lanePerception));
@@ -195,6 +198,7 @@ public class DcasTacticalPlanner extends AbstractIncentivesTacticalPlanner imple
         {
             if (this.dcas.isEnabled())
             {
+                // TODO: driver should set speed
                 if (context.getPerception().getPerceptionCategory(PerceptionCategoryToc.class).getTransitionOfControlRequest()
                         .equals(TocRequestLevel.OFF))
                 {
@@ -225,6 +229,7 @@ public class DcasTacticalPlanner extends AbstractIncentivesTacticalPlanner imple
                 }
             }
         }
+        simplePlan = this.dcas.autonomousFunctions(context, simplePlan);
         this.nextStepIsDcas = this.dcas.isEnabled() && this.nextDcasTime.lt(this.nextHumanTime);
         // plan can't be super short, we get numerical errors when creating the path
         if (simplePlan.getDuration().si < 1e-3)
@@ -361,7 +366,7 @@ public class DcasTacticalPlanner extends AbstractIncentivesTacticalPlanner imple
     private void setAccelerationRequest(final TacticalContextEgo context, final Duration startTime) throws ParameterException
     {
         Speed vGain = context.getParameters().getParameter(LmrsParameters.VGAIN);
-        Speed delta = context.getDesiredSpeed().minus(context.getSpeed());
+        Speed delta = context.getDesiredSpeed().minus(context.getSpeed()); // this ignores matrix signs
 
         inertialStimulus(startTime, () -> delta.gt(vGain), this.startAccelerationStimulus,
                 (t) -> this.startAccelerationStimulus = t);
@@ -374,18 +379,18 @@ public class DcasTacticalPlanner extends AbstractIncentivesTacticalPlanner imple
         if (this.startAccelerationStimulus != null
                 && startTime.minus(this.startAccelerationStimulus).ge(this.throttleRequestThreshold))
         {
-            this.throttleRequest = context.getCarFollowingAcceleration();
+            this.throttleRequest = context.getCarFollowingAcceleration(); // this ignores matrix signs
             this.throttleRequestThreshold = Duration.ZERO;
         }
         /*
-         * The time threshold for accelerating is not simply REQUEST_DELAY. This would cause a pronounced saw-tooth speed
-         * profile as the driver accelerates up to v0-vGain, waits REQUEST_DELAY as the system slows down, and accelerates
-         * again. Instead the used time threshold is set to 0s when acceleration starts. Consecutively its exponentially relaxed
-         * to the normal value of REQUEST_DELAY, with a relaxation time of TAU (25s by default). This will mean that we have
-         * "0 < threshold < REQUEST_DELAY" after speed has reached v0-vGain and the system slowly decelerates again. The driver
-         * will then sooner than REQUEST_DELAY accelerate again. How soon depends on how recent the last acceleration started.
+         * The time threshold for accelerating is not simply TAU_STIM. This would cause a pronounced saw-tooth speed profile as
+         * the driver accelerates up to v0-vGain, waits TAU_STIM as the system slows down, and accelerates again. Instead the
+         * used time threshold is set to 0s when acceleration starts. Consecutively its exponentially relaxed to the normal
+         * value of TAU_STIM, with a relaxation time of TAU_STIM (5s by default). This will mean that we have
+         * "0 < threshold < TAU_STIM" after speed has reached v0-vGain and the system slowly decelerates again. The driver will
+         * then sooner than TAU_STIM accelerate again. How soon depends on how recent the last acceleration started.
          */
-        double ratio = context.getParameters().getParameter(DT).si / context.getParameters().getParameter(TAU_STIM).si;
+        double ratio = context.getParameters().getParameter(DT).si / tRequest.si;
         this.throttleRequestThreshold =
                 Duration.interpolate(this.throttleRequestThreshold, tRequest, ratio <= 1.0 ? ratio : 1.0);
     }
@@ -435,16 +440,17 @@ public class DcasTacticalPlanner extends AbstractIncentivesTacticalPlanner imple
     /**
      * Returns a factory as can be used in {@link LmrsFactory}, extending the default LMRS setup with DCAS settings setup.
      * @param dcasSettingsFactory DCAS settings factory
+     * @param dcasFunctions DCAS functions
      * @return factory as can be used in {@link LmrsFactory}
      */
     public static TacticalPlannerProvider<AbstractIncentivesTacticalPlanner> factory(
-            final ParameterFactoryByType dcasSettingsFactory)
+            final ParameterFactoryByType dcasSettingsFactory, final List<Supplier<DcasFunction>> dcasFunctions)
     {
         return (cf, gtu, perc, sync, coop, gap, tail) ->
         {
             ParameterSet settings = new ParameterSet();
             Try.execute(() -> dcasSettingsFactory.setValues(settings, gtu.getType()), "Unable to set DCAS setting.");
-            return new DcasTacticalPlanner(cf, gtu, perc, new LmrsData(sync, coop, gap, tail), settings);
+            return new DcasTacticalPlanner(cf, gtu, perc, new LmrsData(sync, coop, gap, tail), settings, dcasFunctions);
         };
     }
 
