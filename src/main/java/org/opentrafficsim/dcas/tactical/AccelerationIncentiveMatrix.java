@@ -62,7 +62,9 @@ public class AccelerationIncentiveMatrix implements AccelerationIncentive, State
                 if (ControlType.DYNAMIC.equals(sign.controlType()))
                 {
                     // dynamically controlled matrix sign: reduce maximum comfortable deceleration based on ego speed
-                    double f = Math.min(0.999, vGain / sign.matrixState().getSpeed().si); // not 1.0 as b0 < b needs to apply
+                    double v = context.getSpeed().si;
+                    double vSign = sign.matrixState().getSpeed().si;
+                    double f = Math.min(0.999, vGain * v / (vSign * vSign)); // not 1.0 as b0 < b needs to apply
                     double bEff = b - f * (b - b0);
                     context.getParameters().setParameterResettable(ParameterTypes.B, Acceleration.ofSI(bEff));
                     a = leaders.isEmpty() ? CarFollowingUtil.followSingleLeader(context, x0, sign.matrixState().getSpeed()).si
