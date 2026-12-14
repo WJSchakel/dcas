@@ -60,7 +60,11 @@ import org.opentrafficsim.dcas.object.matrix.MatrixSignAnimation;
 import org.opentrafficsim.dcas.tactical.AccelerationIncentiveMatrix;
 import org.opentrafficsim.dcas.tactical.ChannelTaskToc;
 import org.opentrafficsim.dcas.tactical.Dcas;
-import org.opentrafficsim.dcas.tactical.DcasFunctionInfrastructure;
+import org.opentrafficsim.dcas.tactical.DcasFunction;
+import org.opentrafficsim.dcas.tactical.DcasFunctionCarFollowing;
+import org.opentrafficsim.dcas.tactical.DcasFunctionLaneChange;
+import org.opentrafficsim.dcas.tactical.DcasFunctionMatrix;
+import org.opentrafficsim.dcas.tactical.DcasFunctionNoRightOvertake;
 import org.opentrafficsim.dcas.tactical.DcasTacticalPlanner;
 import org.opentrafficsim.dcas.tactical.IncentiveKeepFix;
 import org.opentrafficsim.dcas.tactical.IncentiveStayOnSlowLanesFix;
@@ -142,12 +146,13 @@ public final class ModelSetup
      * @param definitions parsed definitions
      * @param odMatrix OD matrix
      * @param scenarioDcasSettings logic that sets scenario specific DCAS settings
+     * @param dcasFunctions DCAS functions
      * @return parameter factory for custom scenario parameters
      * @throws ParameterException when a parameter is wrongly set
      */
     public static ParameterFactoryByType applyOd(final RoadNetwork network, final XmlParser xmlParser,
-            final Definitions definitions, final OdMatrix odMatrix, final Consumer<ParameterFactoryByType> scenarioDcasSettings)
-            throws ParameterException
+            final Definitions definitions, final OdMatrix odMatrix, final Consumer<ParameterFactoryByType> scenarioDcasSettings,
+            final List<Supplier<DcasFunction>> dcasFunctions) throws ParameterException
     {
         ImmutableMap<String, GtuType> gtuTypes = definitions.getAll(GtuType.class);
         GtuType car = gtuTypes.get("CAR");
@@ -160,7 +165,7 @@ public final class ModelSetup
 
         ParameterFactoryByType dcasSettingsFactory = getDcasSettingsFactory(scenarioDcasSettings);
         TacticalPlannerProvider<AbstractIncentivesTacticalPlanner> dcasTacticalPlannerFactory =
-                DcasTacticalPlanner.factory(dcasSettingsFactory);
+                DcasTacticalPlanner.factory(dcasSettingsFactory, dcasFunctions);
 
         StreamInformation streams = network.getSimulator().getModel().getStreamInformation();
         StreamInterface stream = streams.getStream("generation");
@@ -229,23 +234,39 @@ public final class ModelSetup
          */
         ParameterFactoryByType dcasSettings = new ParameterFactoryByType();
 
-        dcasSettings.addParameter(ParameterTypes.S0, Assumptions.get().dcas().cf().s0Dcas());
-        dcasSettings.addParameter(ParameterTypes.T, Assumptions.get().dcas().cf().TDcas());
-        dcasSettings.addParameter(ParameterTypes.A, Assumptions.get().dcas().cf().aDcas());
-        dcasSettings.addParameter(ParameterTypes.B, Assumptions.get().dcas().cf().bDcas());
-        dcasSettings.addParameter(ParameterTypes.B0, Assumptions.get().dcas().cf().b0Dcas());
-        dcasSettings.addParameter(AbstractIdm.DELTA, Assumptions.get().dcas().cf().deltaDcas());
-        setDefaultParameter(dcasSettings, Dcas.X_NETWORK);
-        setDefaultParameter(dcasSettings, Dcas.MAX_B_DCAS);
+        dcasSettings.addParameter(ParameterTypes.S0, Assumptions.get().dcas().cf().s0());
+        dcasSettings.addParameter(ParameterTypes.T, Assumptions.get().dcas().cf().T());
+        dcasSettings.addParameter(ParameterTypes.A, Assumptions.get().dcas().cf().a());
+        dcasSettings.addParameter(ParameterTypes.B, Assumptions.get().dcas().cf().b());
+        dcasSettings.addParameter(ParameterTypes.B0, Assumptions.get().dcas().cf().b0());
+        dcasSettings.addParameter(AbstractIdm.DELTA, Assumptions.get().dcas().cf().delta());
+        setDefaultParameter(dcasSettings, DcasFunctionCarFollowing.MAX_B_FOLLOW);
+        setDefaultParameter(dcasSettings, DcasFunctionCarFollowing.MAX_B_RELAX);
+        setDefaultParameter(dcasSettings, DcasFunctionCarFollowing.TTC_CRIT);
+        setDefaultParameter(dcasSettings, DcasFunctionCarFollowing.MAX_B_CRIT);
         setDefaultParameter(dcasSettings, Dcas.MIN_TTC_DCAS);
         setDefaultParameter(dcasSettings, Dcas.MIN_T_DCAS);
         setDefaultParameter(dcasSettings, Dcas.DT_DCAS);
         setDefaultParameter(dcasSettings, Dcas.LC_DCAS);
         setDefaultParameter(dcasSettings, Dcas.SHOULDER_DCAS);
         setDefaultParameter(dcasSettings, Dcas.TOC_ESCALATE);
-        setDefaultParameter(dcasSettings, DcasFunctionInfrastructure.X_LC);
-        setDefaultParameter(dcasSettings, DcasFunctionInfrastructure.X_TOC);
-        setDefaultParameter(dcasSettings, DcasFunctionInfrastructure.X_MRM);
+        setDefaultParameter(dcasSettings, Dcas.MAX_B_MRM_DCAS);
+        setDefaultParameter(dcasSettings, Dcas.MRM_SEEK_TIMEOUT);
+        setDefaultParameter(dcasSettings, Dcas.MRM_NEXT_TO_SHOULDER_SPEED);
+        setDefaultParameter(dcasSettings, Dcas.MRM_NEXT_TO_SHOULDER_TIMEOUT);
+        setDefaultParameter(dcasSettings, Dcas.SENSOR_RANGE);
+        setDefaultParameter(dcasSettings, Dcas.V_GHOST);
+        setDefaultParameter(dcasSettings, Dcas.DV_GHOST_MRM);
+        setDefaultParameter(dcasSettings, Dcas.TTC_EB);
+        setDefaultParameter(dcasSettings, Dcas.MAX_B_EB);
+        setDefaultParameter(dcasSettings, DcasFunctionLaneChange.X_NETWORK);
+        setDefaultParameter(dcasSettings, DcasFunctionLaneChange.X_LC);
+        setDefaultParameter(dcasSettings, DcasFunctionLaneChange.X_TOC);
+        setDefaultParameter(dcasSettings, DcasFunctionLaneChange.X_MRM);
+        setDefaultParameter(dcasSettings, DcasFunctionLaneChange.DV_LEFT);
+        setDefaultParameter(dcasSettings, DcasFunctionMatrix.HUMAN_LIKE_MATRIX);
+        setDefaultParameter(dcasSettings, DcasFunctionNoRightOvertake.V_CONG);
+        setDefaultParameter(dcasSettings, DcasFunctionNoRightOvertake.V_NO_CONG);
 
         return dcasSettings;
     }

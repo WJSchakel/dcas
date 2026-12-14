@@ -32,8 +32,17 @@ public class DcasStateColorer implements LegendColorer<Gtu>
     /** Transition Of Control request. */
     static final Color TOC = Color.ORANGE;
 
-    /** Minimum Risk Maneuver. */
-    static final Color MRM = Color.RED;
+    /** Transition Of Control request, escalated. */
+    static final Color TOC_ESC = Color.ORANGE.darker();
+
+    /** Minimum Risk Maneuver - seek. */
+    static final Color MRM_SEEK = Color.MAGENTA.darker();
+
+    /** Minimum Risk Maneuver - next to shoulder. */
+    static final Color MRM_NEXT_TO_SHOULDER = Color.MAGENTA;
+
+    /** Minimum Risk Maneuver - stopping. */
+    static final Color MRM_STOP = Color.RED;
 
     /** Not available. */
     static final Color NA = Color.WHITE;
@@ -47,8 +56,11 @@ public class DcasStateColorer implements LegendColorer<Gtu>
         LEGEND.add(new LegendEntry(OFF, "off", "off"));
         LEGEND.add(new LegendEntry(ON, "on", "on, normal operations"));
         LEGEND.add(new LegendEntry(SYNC, "synchronizing", "synchronizing"));
-        LEGEND.add(new LegendEntry(TOC, "transition of control", "transition of control"));
-        LEGEND.add(new LegendEntry(MRM, "minimum risk maneuver", "minimum risk maneuver"));
+        LEGEND.add(new LegendEntry(TOC, "TOC", "transition of control"));
+        LEGEND.add(new LegendEntry(TOC_ESC, "TOC escalated", "transition of control, escalated"));
+        LEGEND.add(new LegendEntry(MRM_SEEK, "MRM seek", "minimum risk maneuver - stopping"));
+        LEGEND.add(new LegendEntry(MRM_NEXT_TO_SHOULDER, "MRM next", "minimum risk maneuver - next to shoulder"));
+        LEGEND.add(new LegendEntry(MRM_STOP, "MRM stop", "minimum risk maneuver - stopping"));
         LEGEND.add(new LegendEntry(NA, "N/A", "N/A"));
     }
 
@@ -63,7 +75,10 @@ public class DcasStateColorer implements LegendColorer<Gtu>
                 case ON -> ON;
                 case SYNC -> SYNC;
                 case TOC -> TOC;
-                case MRM -> MRM;
+                case TOC_ESC -> TOC_ESC;
+                case MRM_SEEK -> MRM_SEEK;
+                case MRM_NEXT_TO_SHOULDER -> MRM_NEXT_TO_SHOULDER;
+                case MRM_STOP -> MRM_STOP;
                 default -> NA;
             };
         }

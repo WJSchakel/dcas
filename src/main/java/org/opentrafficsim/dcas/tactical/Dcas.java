@@ -1,8 +1,8 @@
 package org.opentrafficsim.dcas.tactical;
 
-import java.util.LinkedHashSet;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 import java.util.function.BiFunction;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
@@ -21,9 +21,11 @@ import org.opentrafficsim.base.parameters.ParameterTypeAcceleration;
 import org.opentrafficsim.base.parameters.ParameterTypeBoolean;
 import org.opentrafficsim.base.parameters.ParameterTypeDuration;
 import org.opentrafficsim.base.parameters.ParameterTypeLength;
+import org.opentrafficsim.base.parameters.ParameterTypeSpeed;
 import org.opentrafficsim.base.parameters.ParameterTypes;
 import org.opentrafficsim.base.parameters.Parameters;
 import org.opentrafficsim.base.parameters.constraint.NumericConstraint;
+import org.opentrafficsim.core.dsol.OtsSimulatorInterface;
 import org.opentrafficsim.core.gtu.TurnIndicatorStatus;
 import org.opentrafficsim.core.gtu.plan.operational.OperationalPlanException;
 import org.opentrafficsim.core.network.LateralDirectionality;
@@ -91,22 +93,14 @@ import org.opentrafficsim.road.network.Shoulder;
 public class Dcas implements DcasSystemInterface, DcasUserInterface
 {
 
-    /** Length over which DCAS is network and signs aware. */
-    public static final ParameterTypeLength X_NETWORK = new ParameterTypeLength("xNetwork",
-            "Length over which DCAS is network aware", Assumptions.get().dcas().xNetwork(), NumericConstraint.POSITIVE);
-
-    /** Maximum deceleration DCAS may perform. */
-    public static final ParameterTypeAcceleration MAX_B_DCAS = new ParameterTypeAcceleration("maxBDcas",
-            "Maximum deceleration DCAS may perform", Assumptions.get().dcas().cf().maxBDcas(), NumericConstraint.POSITIVE);
-
     /** Maximum deceleration DCAS may perform. */
     public static final ParameterTypeDuration MIN_TTC_DCAS =
             new ParameterTypeDuration("minTtcDcas", "Minimum Time To Collision for lane change",
-                    Assumptions.get().dcas().lc().minTtcDcas(), NumericConstraint.POSITIVE);
+                    Assumptions.get().dcas().gap().minTtcDcas(), NumericConstraint.POSITIVE);
 
     /** Minimum time headway for lane change. */
     public static final ParameterTypeDuration MIN_T_DCAS = new ParameterTypeDuration("minTDcas",
-            "Minimum time headway for lane change", Assumptions.get().dcas().lc().minTDcas(), NumericConstraint.POSITIVE);
+            "Minimum time headway for lane change", Assumptions.get().dcas().gap().minTDcas(), NumericConstraint.POSITIVE);
 
     /** Time step of DCAS system. */
     public static final ParameterTypeDuration DT_DCAS = new ParameterTypeDuration("dtDcas", "Time step of DCAS system",
@@ -114,20 +108,62 @@ public class Dcas implements DcasSystemInterface, DcasUserInterface
 
     /** System is lane change able. */
     public static final ParameterTypeBoolean LC_DCAS =
-            new ParameterTypeBoolean("lcDcas", "System is lane change able", Assumptions.get().dcas().lc().lcDcas());
+            new ParameterTypeBoolean("lcDcas", "System is lane change able", Assumptions.get().dcas().gap().lcDcas());
 
     /** System is shoulder Minimum Risk Maneuver able. */
     public static final ParameterTypeBoolean SHOULDER_DCAS = new ParameterTypeBoolean("shoulderDcas",
-            "System is shoulder Minimum Risk Maneuver able", Assumptions.get().dcas().lc().shoulderDcas());
+            "System is shoulder Minimum Risk Maneuver able", Assumptions.get().dcas().gap().shoulderDcas());
 
-    /** System is shoulder Minimum Risk Maneuver able. */
+    /** Time after which a Transition Of Control request is escalated. */
     public static final ParameterTypeDuration TOC_ESCALATE =
             new ParameterTypeDuration("tocEscDcas", "Time after which a Transition Of Control request is escalated",
                     Assumptions.get().dcas().tocEscDcas(), NumericConstraint.POSITIVE);
 
+    /** Maximum deceleration DCAS may perform for Minimum Risk Maneuver. */
+    public static final ParameterTypeAcceleration MAX_B_MRM_DCAS =
+            new ParameterTypeAcceleration("maxBMrmDcas", "Maximum deceleration DCAS may perform for Minimum Risk Maneuver",
+                    Assumptions.get().dcas().mrm().maxBMrmDcas(), NumericConstraint.POSITIVE);
+
+    /** Time after which {@link DcasMrmState#SEEK_SHOULDER} changes to {@link DcasMrmState#STOP_IN_LANE}. */
+    public static final ParameterTypeDuration MRM_SEEK_TIMEOUT =
+            new ParameterTypeDuration("seekTimeout", "Time after which SEEK_SHOULDER changes to STOP_IN_LANE",
+                    Assumptions.get().dcas().mrm().seekTimeout(), NumericConstraint.POSITIVE);
+
+    /** Speed to slow down to in {@link DcasMrmState#NEXT_TO_SHOULDER}. */
+    public static final ParameterTypeSpeed MRM_NEXT_TO_SHOULDER_SPEED =
+            new ParameterTypeSpeed("nextToShoulderSpeed", "Speed to slow down to in {@link NEXT_TO_SHOULDER}",
+                    Assumptions.get().dcas().mrm().nextToShoulderSpeed(), NumericConstraint.POSITIVE);
+
+    /** Time after which {@link DcasMrmState#NEXT_TO_SHOULDER} changes to {@link DcasMrmState#STOP_IN_LANE}. */
+    public static final ParameterTypeDuration MRM_NEXT_TO_SHOULDER_TIMEOUT =
+            new ParameterTypeDuration("shoulderTimeout", "Time after which STOP_IN_LANE changes to STOP_IN_LANE",
+                    Assumptions.get().dcas().mrm().nextToShoulderTimeout(), NumericConstraint.POSITIVE);
+
     /** Sensor range of DCAS system. */
     public static final ParameterTypeLength SENSOR_RANGE = new ParameterTypeLength("sensorRange", "Sensor range of DCAS system",
             Assumptions.get().dcas().sensorRange(), NumericConstraint.POSITIVE);
+
+    /** Assumed speed of vehicle at sensor range when checking gap if there is no speed limit. */
+    public static final ParameterTypeSpeed V_GHOST = new ParameterTypeSpeed("vGhost",
+            "Assumed speed of vehicle at sensor range when checking gap if there is no speed limit",
+            Assumptions.get().dcas().gap().vGhost(), NumericConstraint.POSITIVE);
+
+    /** Additional speed of assumed ghost vehicle for MRM. */
+    public static final ParameterTypeSpeed DV_GHOST_MRM =
+            new ParameterTypeSpeed("dvGhostMrm", "Additional speed of assumed ghost vehicle for MRM",
+                    Assumptions.get().dcas().gap().dvGhostMrm(), NumericConstraint.POSITIVE);
+
+    /** Time to Collision regarding emergency braking. */
+    public static final ParameterTypeDuration TTC_EB = new ParameterTypeDuration("ttcEb",
+            "Time to Collision regarding emergency braking", Assumptions.get().dcas().ttcEb(), NumericConstraint.POSITIVE);
+
+    /** Maximum deceleration DCAS may perform for emergency braking. */
+    public static final ParameterTypeAcceleration MAX_B_EB =
+            new ParameterTypeAcceleration("maxBEb", "Maximum deceleration DCAS may perform for emergency braking",
+                    Assumptions.get().dcas().maxBEb(), NumericConstraint.POSITIVE);
+
+    /** Simulator. */
+    private final OtsSimulatorInterface simulator;
 
     /** Settings for DCAS. */
     private final Parameters settings;
@@ -147,8 +183,11 @@ public class Dcas implements DcasSystemInterface, DcasUserInterface
     /** User brake request. */
     private final Supplier<Acceleration> userBrakeRequest;
 
+    /** User lane change request. */
+    private final Supplier<LateralDirectionality> userLcRequest;
+
     /** DCAS functions. */
-    private final Set<DcasFunction> functions = new LinkedHashSet<>();
+    private final List<DcasFunction> functions = new ArrayList<>();
 
     /** User speed. */
     private Speed userSpeed;
@@ -165,24 +204,31 @@ public class Dcas implements DcasSystemInterface, DcasUserInterface
     /** Time at which tTransition Of Control (TOC) request started. */
     private Duration transitionOfControlStart;
 
-    /** Last operation was at Minimal Risk Maneuver priority. */
-    private boolean minimalRiskManeuverState = false;
+    /** State of Minimal Risk Maneuver. */
+    private DcasMrmState minimalRiskManeuverState;
+
+    /** Time at which MRM phase changed. */
+    private Duration mrmPhaseStart;
 
     /** Last operation was at lane change priority, but the gap was not accepted. */
     private boolean synchronizing = false;
 
     /**
      * Constructor.
+     * @param simulator simulator
      * @param settings DCAS settings
      * @param transitionOfControl consumer that will be activated when DCAS requests transition of control
      * @param userLcRequest supplier of the latest user lane change request
      * @param userThrottleRequest supplier of the latest user throttle request, which may be {@code null}
      * @param userBrakeRequest supplier of the latest user brake request, which may be {@code null}
+     * @param dcasFunctions DCAS functions
      */
-    public Dcas(final Parameters settings, final Consumer<TocRequestLevel> transitionOfControl,
-            final Supplier<LateralDirectionality> userLcRequest, final Supplier<Acceleration> userThrottleRequest,
-            final Supplier<Acceleration> userBrakeRequest)
+    public Dcas(final OtsSimulatorInterface simulator, final Parameters settings,
+            final Consumer<TocRequestLevel> transitionOfControl, final Supplier<LateralDirectionality> userLcRequest,
+            final Supplier<Acceleration> userThrottleRequest, final Supplier<Acceleration> userBrakeRequest,
+            final List<Supplier<DcasFunction>> dcasFunctions)
     {
+        this.simulator = simulator;
         this.settings = settings;
         // The desired headway and speed model for DCAS ignore the parameters from the GTU, and use local settings instead
         DesiredHeadwayModel sModel = (params, v) -> Length.ofSI(
@@ -193,12 +239,9 @@ public class Dcas implements DcasSystemInterface, DcasUserInterface
         this.transitionOfControl = transitionOfControl;
         this.userThrottleRequest = userThrottleRequest;
         this.userBrakeRequest = userBrakeRequest;
-        
-        this.functions.add(new DcasFunctionInfrastructure());
-        this.functions.add(new DcasFunctionUserLcRequest(userLcRequest)); // might translate request in DcasFunctionResult
-        this.functions.add(new DcasFunctionCarFollowing());
-        this.functions.add(new DcasFunctionCooperate());
-        this.functions.add(new DcasFunctionMatrix());
+        this.userLcRequest = userLcRequest;
+
+        dcasFunctions.forEach((f) -> this.functions.add(f.get()));
     }
 
     @Override
@@ -224,6 +267,14 @@ public class Dcas implements DcasSystemInterface, DcasUserInterface
     {
         this.loweredSystemSpeed =
                 this.loweredSystemSpeed == null ? loweredSystemSpeed : Speed.min(this.loweredSystemSpeed, loweredSystemSpeed);
+    }
+
+    @Override
+    public Speed getSystemSpeed(final TacticalContextEgo context)
+    {
+        return Try.assign(
+                () -> this.carFollowingModel.desiredSpeed(this.settings, context.getSpeedLimits(), context.getMaximumSpeed()),
+                OtsRuntimeException.class, "Missing setting");
     }
 
     @Override
@@ -288,19 +339,23 @@ public class Dcas implements DcasSystemInterface, DcasUserInterface
     }
 
     @Override
-    public Acceleration getAcceleration(final TacticalContextEgo context, final Length distance, final Speed leaderSpeed,
-            final double comfortLevel)
+    public Acceleration getComfortableAcceleration(final TacticalContextEgo context, final Length distance,
+            final Speed leaderSpeed, final double comfortLevel)
     {
         try
         {
             double b = this.settings.getParameter(ParameterTypes.B).si;
             double b0 = this.settings.getParameter(ParameterTypes.B0).si;
-            double bEff = b - Math.min(0.999, comfortLevel) * (b - b0);
-            this.settings.setParameterResettable(ParameterTypes.B, Acceleration.ofSI(bEff));
+            Acceleration bEff = Acceleration.ofSI(b - Math.min(0.999, comfortLevel) * (b - b0));
+            if (distance.le0())
+            {
+                return bEff.neg();
+            }
+            this.settings.setParameterResettable(ParameterTypes.B, bEff);
             Acceleration a = CarFollowingUtil.followSingleLeader(this.carFollowingModel, this.settings, leaderSpeed,
                     context.getSpeedLimits(), context.getMaximumSpeed(), distance, leaderSpeed);
             this.settings.resetParameter(ParameterTypes.B);
-            return a;
+            return a.si < -bEff.si ? bEff.neg() : a;
         }
         catch (ParameterException ex)
         {
@@ -319,6 +374,13 @@ public class Dcas implements DcasSystemInterface, DcasUserInterface
         this.acceleration = null;
         DcasFunctionResult dcasFunctionResult = applyFunctions(context);
 
+        LateralDirectionality lcRequest = this.userLcRequest.get();
+        if (lcRequest != null && !lcRequest.isNone()
+                && dcasFunctionResult.ordinal() < DcasFunctionResult.TRANSITION_OF_CONTROL.ordinal())
+        {
+            dcasFunctionResult = lcRequest.isLeft() ? DcasFunctionResult.CHANGE_LEFT : DcasFunctionResult.CHANGE_RIGHT;
+        }
+
         if (dcasFunctionResult.ordinal() == DcasFunctionResult.TRANSITION_OF_CONTROL.ordinal())
         {
             if (this.transitionOfControlStart == null)
@@ -334,7 +396,6 @@ public class Dcas implements DcasSystemInterface, DcasUserInterface
             this.transitionOfControlLevel = TocRequestLevel.OFF;
             this.transitionOfControlStart = null;
         }
-        this.minimalRiskManeuverState = dcasFunctionResult.ordinal() > DcasFunctionResult.TRANSITION_OF_CONTROL.ordinal();
         this.transitionOfControl.accept(this.transitionOfControlLevel);
 
         Acceleration throttle = this.userThrottleRequest.get();
@@ -348,6 +409,8 @@ public class Dcas implements DcasSystemInterface, DcasUserInterface
             this.acceleration = Acceleration.min(this.acceleration, brake);
         }
 
+        // MRM is part of mrmTimeout(), considerStop() and determineLaneChange()
+        mrmTimeout();
         Optional<Acceleration> stop = considerStop(context, dcasFunctionResult);
         this.acceleration = stop.isPresent() ? Acceleration.min(stop.get(), this.acceleration) : this.acceleration;
         LateralDirectionality lc = determineLaneChange(context, dcasFunctionResult);
@@ -362,9 +425,14 @@ public class Dcas implements DcasSystemInterface, DcasUserInterface
         {
             return DcasState.OFF;
         }
-        if (this.minimalRiskManeuverState)
+        if (this.minimalRiskManeuverState != null)
         {
-            return DcasState.MRM;
+            return switch (this.minimalRiskManeuverState)
+            {
+                case SEEK_SHOULDER -> DcasState.MRM_SEEK;
+                case NEXT_TO_SHOULDER -> DcasState.MRM_NEXT_TO_SHOULDER;
+                case STOP_IN_LANE -> DcasState.MRM_STOP;
+            };
         }
         if (!this.transitionOfControlLevel.equals(TocRequestLevel.OFF))
         {
@@ -377,6 +445,59 @@ public class Dcas implements DcasSystemInterface, DcasUserInterface
         return DcasState.ON;
     }
 
+    @Override
+    public SimpleOperationalPlan autonomousFunctions(final TacticalContextEgo context, final SimpleOperationalPlan plan)
+    {
+        try
+        {
+            PerceptionCollectable<PerceivedGtu, LaneBasedGtu> leaders =
+                    context.getPerception().getPerceptionCategory(NeighborsPerception.class).getLeaders(RelativeLane.CURRENT);
+            if (leaders.isEmpty() || leaders.first().getSpeed().si > context.getUnsafeGtu().getSpeed().si)
+            {
+                return plan;
+            }
+            double dv = context.getUnsafeGtu().getSpeed().si - leaders.first().getSpeed().si;
+            double s = leaders.first().getDistance().si;
+            if (s / dv < this.settings.getParameter(TTC_EB).si)
+            {
+                Acceleration a = getCarFollowingAcceleration(context, RelativeLane.CURRENT);
+                Acceleration maxB = this.settings.getParameter(Dcas.MAX_B_EB).neg();
+                plan.minimizeAcceleration(Acceleration.max(a, maxB));
+            }
+        }
+        catch (OperationalPlanException | ParameterException ex)
+        {
+            throw new OtsRuntimeException("Unable to determine emergency braking deceleration of DCAS system.", ex);
+        }
+        return plan;
+    }
+
+    /**
+     * Progresses MRM phase on time out.
+     * @throws ParameterException when timeout setting is not available
+     */
+    private void mrmTimeout() throws ParameterException
+    {
+        if (this.minimalRiskManeuverState == DcasMrmState.SEEK_SHOULDER)
+        {
+            double dt = this.simulator.getSimulatorTime().si - this.mrmPhaseStart.si;
+            double timeout = this.settings.getParameter(MRM_SEEK_TIMEOUT).si;
+            if (dt >= timeout)
+            {
+                setMrmState(DcasMrmState.STOP_IN_LANE); // SEEK_SHOULDER -> STOP_IN_LANE
+            }
+        }
+        else if (this.minimalRiskManeuverState == DcasMrmState.NEXT_TO_SHOULDER)
+        {
+            double dt = this.simulator.getSimulatorTime().si - this.mrmPhaseStart.si;
+            double timeout = this.settings.getParameter(MRM_NEXT_TO_SHOULDER_TIMEOUT).si;
+            if (dt >= timeout)
+            {
+                setMrmState(DcasMrmState.STOP_IN_LANE); // NEXT_TO_SHOULDER -> STOP_IN_LANE
+            }
+        }
+    }
+
     /**
      * Returns acceleration to stop, if applicable.
      * @param context tactical context
@@ -387,20 +508,53 @@ public class Dcas implements DcasSystemInterface, DcasUserInterface
     private Optional<Acceleration> considerStop(final TacticalContextEgo context, final DcasFunctionResult dcasFunctionResult)
             throws ParameterException
     {
-        if (dcasFunctionResult.ordinal() >= DcasFunctionResult.STOP.ordinal())
+        if (dcasFunctionResult.ordinal() >= DcasFunctionResult.MRM.ordinal())
         {
-            context.addIntent(TurnIndicatorStatus.HAZARD, Length.ZERO);
-            // Slow down when DcasFunctionResult.STOP, when DcasFunctionResult.SHOULDER but system is not shoulder-able,
-            // or when on shoulder
-            if (dcasFunctionResult.equals(DcasFunctionResult.STOP)
-                    || (dcasFunctionResult.equals(DcasFunctionResult.SHOULDER) && !this.settings.getParameter(SHOULDER_DCAS))
-                    || context.getPerception().getLaneStructure().getRootRecord(RelativeLane.CURRENT)
-                            .getLane() instanceof Shoulder)
+            if (this.minimalRiskManeuverState == null)
             {
-                return Optional.of(this.settings.getParameter(ParameterTypes.B0).neg());
+                // -> SEEK_SHOULDER | STOP_IN_LANE
+                // determineLaneChange() will change SEEK_SHOULDER to NEXT_TO_SHOULDER if GTU is next to shoulder
+                setMrmState(this.settings.getParameter(SHOULDER_DCAS) ? DcasMrmState.SEEK_SHOULDER : DcasMrmState.STOP_IN_LANE);
+            }
+
+            context.addIntent(TurnIndicatorStatus.HAZARD, Length.ZERO);
+
+            if (this.minimalRiskManeuverState == DcasMrmState.NEXT_TO_SHOULDER)
+            {
+                // slow down to MRM_NEXT_TO_SHOULDER_SPEED
+                double speed = context.getSpeed().si;
+                double target = this.settings.getParameter(MRM_NEXT_TO_SHOULDER_SPEED).si;
+                double dt = this.settings.getParameter(DT_DCAS).si;
+                double bToTarget = (speed - target) / dt;
+                double b = this.settings.getParameter(MAX_B_MRM_DCAS).si;
+                return Optional.of(Acceleration.ofSI(-Math.min(b, bToTarget)));
+            }
+            if (this.minimalRiskManeuverState == DcasMrmState.STOP_IN_LANE)
+            {
+                // stop
+                return Optional.of(this.settings.getParameter(MAX_B_MRM_DCAS).neg());
             }
         }
+        else
+        {
+            this.minimalRiskManeuverState = null;
+            this.mrmPhaseStart = null;
+        }
         return Optional.empty();
+    }
+
+    /**
+     * Updates the state and sets the time when it changes.
+     * @param state state
+     */
+    private void setMrmState(final DcasMrmState state)
+    {
+        if (state == this.minimalRiskManeuverState)
+        {
+            return;
+        }
+        this.mrmPhaseStart = this.simulator.getSimulatorTime();
+        this.minimalRiskManeuverState = state;
     }
 
     /**
@@ -415,14 +569,13 @@ public class Dcas implements DcasSystemInterface, DcasUserInterface
             final DcasFunctionResult dcasFunctionResult) throws OperationalPlanException, ParameterException
     {
         this.synchronizing = false;
-        boolean lcAble = this.settings.getParameter(LC_DCAS);
         LateralDirectionality dir = switch (dcasFunctionResult)
         {
             case CHANGE_LEFT -> LateralDirectionality.LEFT;
             case CHANGE_RIGHT -> LateralDirectionality.RIGHT;
             default -> null;
         };
-        if (lcAble && dir != null)
+        if (this.settings.getParameter(LC_DCAS) && dir != null)
         {
             if (acceptGap(context, dir, true))
             {
@@ -433,8 +586,7 @@ public class Dcas implements DcasSystemInterface, DcasUserInterface
             setSystemAcceleration(Acceleration.max(this.settings.getParameter(ParameterTypes.B).neg(),
                     getCarFollowingAcceleration(context, dir.isLeft() ? RelativeLane.LEFT : RelativeLane.RIGHT)));
         }
-        else if (this.settings.getParameter(SHOULDER_DCAS)
-                && dcasFunctionResult.ordinal() >= DcasFunctionResult.SHOULDER.ordinal())
+        else if (this.settings.getParameter(SHOULDER_DCAS) && dcasFunctionResult.ordinal() >= DcasFunctionResult.MRM.ordinal())
         {
             return determineShoulderLaneChange(context);
         }
@@ -452,24 +604,43 @@ public class Dcas implements DcasSystemInterface, DcasUserInterface
             throws OperationalPlanException, ParameterException
     {
         LaneStructure structure = context.getPerception().getLaneStructure();
+        LaneRecord curRecord = structure.getRootRecord(RelativeLane.CURRENT);
+        if (curRecord != null && curRecord.getLane() instanceof Shoulder)
+        {
+            setMrmState(DcasMrmState.STOP_IN_LANE); // likely redundant
+            return LateralDirectionality.NONE;
+        }
         LaneRecord rightRecord = structure.getRootRecord(RelativeLane.RIGHT);
         boolean rightInfra = rightRecord != null;
         boolean rightIsShoulder = rightInfra && rightRecord.getLane() instanceof Shoulder;
-        boolean acceptRightGap = rightInfra ? acceptGapVehicles(context, LateralDirectionality.RIGHT) : false;
-        if (rightIsShoulder && acceptRightGap)
+        boolean acceptRightGap = rightInfra ? acceptGapVehicles(context, LateralDirectionality.RIGHT, true) : false;
+        if (rightIsShoulder)
         {
-            // 1) if adjacent to right-hand shoulder and gap ok, change right
-            return LateralDirectionality.RIGHT;
+            if (acceptRightGap)
+            {
+                // 1) if adjacent to right-hand shoulder and gap ok, change right
+                setMrmState(DcasMrmState.STOP_IN_LANE); // NEXT_TO_SHOULDER -> STOP_IN_LANE
+                return LateralDirectionality.RIGHT;
+            }
+            else if (this.minimalRiskManeuverState == DcasMrmState.SEEK_SHOULDER)
+            {
+                setMrmState(DcasMrmState.NEXT_TO_SHOULDER); // SEEK_SHOULDER -> NEXT_TO_SHOULDER
+            }
         }
         LaneRecord leftRecord = structure.getRootRecord(RelativeLane.LEFT);
         boolean leftIsShoulder = leftRecord != null && leftRecord.getLane() instanceof Shoulder;
         if (leftIsShoulder)
         {
             // 2) if adjacent to left-hand shoulder and gap ok, change left
-            boolean acceptLeftGap = acceptGapVehicles(context, LateralDirectionality.LEFT);
+            boolean acceptLeftGap = acceptGapVehicles(context, LateralDirectionality.LEFT, true);
             if (acceptLeftGap)
             {
+                setMrmState(DcasMrmState.STOP_IN_LANE); // NEXT_TO_SHOULDER -> STOP_IN_LANE
                 return LateralDirectionality.LEFT;
+            }
+            else if (this.minimalRiskManeuverState == DcasMrmState.SEEK_SHOULDER)
+            {
+                setMrmState(DcasMrmState.NEXT_TO_SHOULDER); // SEEK_SHOULDER -> NEXT_TO_SHOULDER
             }
             // 3) if adjacent to left-hand shoulder, and gap not ok, do not move to right-hand normal lane, postpone
             // or: one lane between two shoulders that both have unacceptable gaps, also do not change lane
@@ -503,19 +674,20 @@ public class Dcas implements DcasSystemInterface, DcasUserInterface
         {
             return false;
         }
-        return acceptGapVehicles(context, direction);
+        return acceptGapVehicles(context, direction, false);
     }
 
     /**
      * Check whether the system accepts the gaps relative to vehicles in the adjacent lane.
      * @param context tactical context
      * @param direction potential lane change direction
+     * @param minimumRiskManeuver whether the gap is accepted for a minimum risk maneuver
      * @return whether the gap is accepted
      * @throws OperationalPlanException when a perception category is not available
      * @throws ParameterException when a parameter is not available
      */
-    private boolean acceptGapVehicles(final TacticalContextEgo context, final LateralDirectionality direction)
-            throws OperationalPlanException, ParameterException
+    private boolean acceptGapVehicles(final TacticalContextEgo context, final LateralDirectionality direction,
+            final boolean minimumRiskManeuver) throws OperationalPlanException, ParameterException
     {
         RelativeLane lane = new RelativeLane(direction, 1);
         NeighborsPerception neighbors = context.getPerception().getPerceptionCategory(NeighborsPerception.class);
@@ -524,14 +696,16 @@ public class Dcas implements DcasSystemInterface, DcasUserInterface
             return false;
         }
         PerceptionCollectable<PerceivedGtu, LaneBasedGtu> leaders = neighbors.getLeaders(lane);
-        boolean leaderAllows = acceptGapVehicle(context, leaders, (vEgo, vAdj) -> vEgo, (vEgo, vAdj) -> vEgo.minus(vAdj));
+        boolean leaderAllows =
+                acceptGapVehicle(context, leaders, (vEgo, vAdj) -> vEgo, (vEgo, vAdj) -> vEgo.minus(vAdj), minimumRiskManeuver);
         if (!leaderAllows)
         {
             return false;
         }
         PerceptionCollectable<PerceivedGtu, LaneBasedGtu> followers =
                 context.getPerception().getPerceptionCategory(NeighborsPerception.class).getFollowers(lane);
-        return acceptGapVehicle(context, followers, (vEgo, vAdj) -> vAdj, (vEgo, vAdj) -> vAdj.minus(vEgo));
+        return acceptGapVehicle(context, followers, (vEgo, vAdj) -> vAdj, (vEgo, vAdj) -> vAdj.minus(vEgo),
+                minimumRiskManeuver);
     }
 
     /**
@@ -540,22 +714,37 @@ public class Dcas implements DcasSystemInterface, DcasUserInterface
      * @param adjacent leaders or followers
      * @param speed returns the speed of the upstream vehicle, being given both vehicle speed
      * @param dv returns the speed difference (upstream - downstream), being given both vehicle speed
+     * @param minimumRiskManeuver whether the gap is accepted for a minimum risk maneuver
      * @return whether the speed difference and distance to the first adjacent vehicle can be accepted for changing lane
      * @throws ParameterException when a parameter is not available
      */
     private boolean acceptGapVehicle(final TacticalContextEgo context,
             final PerceptionCollectable<PerceivedGtu, LaneBasedGtu> adjacent, final BiFunction<Speed, Speed, Speed> speed,
-            final BiFunction<Speed, Speed, Speed> dv) throws ParameterException
+            final BiFunction<Speed, Speed, Speed> dv, final boolean minimumRiskManeuver) throws ParameterException
     {
+        Length distance;
+        Speed adjSpeed;
         if (!adjacent.isEmpty())
         {
             DistancedObject<LaneBasedGtu> raw = adjacent.underlyingWithDistance().next();
-            Speed deltaV = dv.apply(context.getSpeed(), raw.object().getSpeed());
-            return (deltaV.lt0() || raw.distance().divide(deltaV).ge(this.settings.getParameter(MIN_TTC_DCAS))) && raw
-                    .distance()
-                    .gt(this.settings.getParameter(MIN_T_DCAS).times(speed.apply(context.getSpeed(), raw.object().getSpeed())));
+            distance = raw.distance();
+            adjSpeed = raw.object().getSpeed();
         }
-        return true;
+        else
+        {
+            distance = this.settings.getParameter(SENSOR_RANGE);
+            Speed vMax = this.settings.getParameter(V_GHOST);
+            adjSpeed = Speed.min(vMax, context.getPerception().getLaneStructure().getRootRecord(RelativeLane.CURRENT).getLane()
+                    .getSpeedLimit().map((sl) -> sl.speed()).orElse(vMax));
+            if (minimumRiskManeuver)
+            {
+                // MRM assumes extra buffer
+                adjSpeed = adjSpeed.plus(this.settings.getParameter(DV_GHOST_MRM));
+            }
+        }
+        Speed deltaV = dv.apply(context.getSpeed(), adjSpeed);
+        return (deltaV.lt0() || distance.divide(deltaV).ge(this.settings.getParameter(MIN_TTC_DCAS)))
+                && distance.gt(this.settings.getParameter(MIN_T_DCAS).times(speed.apply(context.getSpeed(), adjSpeed)));
     }
 
     /**

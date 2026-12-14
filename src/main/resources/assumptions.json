@@ -11,30 +11,48 @@
   {
     "dtDcas": "0.2s",
     "tocEscDcas": "3.0s",
-    "xNetwork": "1000m",
     "sensorRange": "150m",
+    "ttcEb": "1.5s",
+    "maxBEb": "10.0m/s2",
+    "humanLikeMatrix": true,
     "cf":
     {
-      "s0Dcas": "3.0m",
-      "TDcas": "2.0s",
-      "aDcas": "1.0m/s2",
-      "bDcas": "2.0m/s2",
-      "b0Dcas": "1.0m/s2",
-      "deltaDcas": 4.0,
-      "maxBDcas": "4.0m/s2"
+      "s0": "3.0m",
+      "T": "2.0s",
+      "a": "1.0m/s2",
+      "b": "2.0m/s2",
+      "b0": "1.0m/s2",
+      "delta": 4.0,
+      "maxBFollow": "4.0m/s2",
+      "maxBRelax": "1m/s2",
+      "ttcCrit": "3.5s",
+      "maxBCrit": "7.0m/s2"
     },
-    "lc":
+    "gap":
     {
       "lcDcas": true,
       "shoulderDcas": true,
       "minTtcDcas": "10.0s",
-      "minTDcas": "0.5s"
+      "minTDcas": "0.5s",
+      "vGhost": "130km/h",
+      "dvGhostMrm": "30km/h"
     },
-    "infra":
+    "lc":
     {
+      "xNetwork": "1000m",
       "infraLc": "500m",
       "infraToc": "300m",
-      "infraMrm": "50m"
+      "infraMrm": "50m",
+      "dvLeft": "10.8km/h",
+      "vCong": "60km/h",
+      "vNoCong": "80km/h"
+    },
+    "mrm":
+    {
+      "maxBMrmDcas": "3.5m/s2",
+      "seekTimeout": "2s",
+      "nextToShoulderSpeed": "30km/h",
+      "nextToShoulderTimeout": "10s"
     }
   },
   "human":

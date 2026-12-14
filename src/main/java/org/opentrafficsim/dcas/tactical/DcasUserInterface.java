@@ -54,6 +54,14 @@ public interface DcasUserInterface
     SimpleOperationalPlan getSimplePlan(TacticalContextEgo context) throws OperationalPlanException, ParameterException;
 
     /**
+     * Executes autonomous functions that may overrules both the driver and normal DCAS operations.
+     * @param context tactical context
+     * @param plan plan from driver or DCAS
+     * @return same or overrules plan
+     */
+    SimpleOperationalPlan autonomousFunctions(TacticalContextEgo context, SimpleOperationalPlan plan);
+
+    /**
      * Returns DCAS state.
      * @return DCAS state
      */
@@ -76,8 +84,17 @@ public interface DcasUserInterface
         /** Requesting Transition Of Control. */
         TOC,
 
-        /** Executing Minimum Risk Maneuver. */
-        MRM;
+        /** Requesting Transition Of Control; escalated level. */
+        TOC_ESC,
+
+        /** Seeking shoulder for Minimum Risk Maneuver. */
+        MRM_SEEK,
+
+        /** Attempting lane change to shoulder for Minimum Risk Maneuver. */
+        MRM_NEXT_TO_SHOULDER,
+
+        /** Stopping for Minimum Risk Maneuver. */
+        MRM_STOP;
     }
 
 }
